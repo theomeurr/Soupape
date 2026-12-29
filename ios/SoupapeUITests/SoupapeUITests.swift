@@ -71,6 +71,7 @@ final class SoupapeUITests: XCTestCase {
     func testReminderFlow() {
         launch("service")
         app.buttons["add"].tap()
+        shot("8-choix")
         app.buttons["Rappel"].tap()
         XCTAssertTrue(app.navigationBars["Nouveau rappel"].waitForExistence(timeout: 5))
         app.textFields["Intitulé"].tap(); app.textFields["Intitulé"].typeText("Courroie")
@@ -82,7 +83,6 @@ final class SoupapeUITests: XCTestCase {
 
     func testStations() {
         launch("fuel")
-        app.swipeUp(velocity: .slow)
         app.buttons["stations"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
         if allow.waitForExistence(timeout: 8) { allow.tap() }

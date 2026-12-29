@@ -9,6 +9,7 @@ struct ServiceScreen: View {
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.alerts) private var alerts = false
     @State private var sheet: Sheet?
+    @State private var picksKind = false
 
     enum Sheet: Identifiable {
         case newEntry, newReminder, entry(ServiceEntry), reminder(ServiceReminder)
@@ -30,13 +31,13 @@ struct ServiceScreen: View {
         let year = entries.filter { Calendar.current.isDate($0.date, equalTo: .now, toGranularity: .year) }.reduce(0) { $0 + $1.cost }
 
         TabScreen(title: "Entretien") {
-            Menu {
-                Button("Intervention", systemImage: "wrench.and.screwdriver") { sheet = .newEntry }
-                Button("Rappel", systemImage: "bell") { sheet = .newReminder }
-            } label: { Label("Ajouter", systemImage: "plus") }
-                .menuStyle(.button)
+            Button("Ajouter", systemImage: "plus") { picksKind = true }
                 .buttonStyle(.glassProminent)
                 .accessibilityIdentifier("add")
+                .confirmationDialog("Ajouter", isPresented: $picksKind) {
+                    Button("Intervention") { sheet = .newEntry }
+                    Button("Rappel") { sheet = .newReminder }
+                }
         } content: {
             ClusterSection {
                 VStack(spacing: 22) {
