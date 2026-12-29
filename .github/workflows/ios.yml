@@ -1,0 +1,54 @@
+name: App iOS
+
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prépare le simulateur
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS-26")) | .value[] | select(.name=="iPhone 17 Pro")] | last | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Compile
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Soupape.xcodeproj -scheme Soupape -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "(error|warning):|BUILD" | sort -u
+      - name: Teste
+        run: |
+          set -o pipefail
+          xcrun simctl location "$UDID" set 43.2965,5.3698
+          xcodebuild test-without-building -project Soupape.xcodeproj -scheme Soupape -destination "id=$UDID" -derivedDataPath build -resultBundlePath out.xcresult \
+            | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST"
+      - name: Compile la version App Store
+        run: |
+          set -o pipefail
+          xcodebuild build -project Soupape.xcodeproj -scheme Soupape -configuration Release -destination 'generic/platform=iOS' -derivedDataPath release CODE_SIGNING_ALLOWED=NO \
+            | grep -E "(error|warning):|BUILD" | sort -u
+      - name: Captures
+        if: always()
+        run: xcrun xcresulttool export attachments --path out.xcresult --output-path captures || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: |
+            ios/captures
+            ios/*.log

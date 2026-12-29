@@ -3,6 +3,8 @@ name: Deploy PWA to GitHub Pages
 on:
   push:
     branches: [main, claude/eloquent-dijkstra-qdzr54]
+    # L'app iOS a son propre workflow : inutile de republier le site.
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:

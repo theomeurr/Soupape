@@ -12,3 +12,8 @@ dev-dist
 
 # TS build info
 *.tsbuildinfo
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcresult
