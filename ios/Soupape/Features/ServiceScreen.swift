@@ -34,6 +34,7 @@ struct ServiceScreen: View {
                 Button("Intervention", systemImage: "wrench.and.screwdriver") { sheet = .newEntry }
                 Button("Rappel", systemImage: "bell") { sheet = .newReminder }
             } label: { Label("Ajouter", systemImage: "plus") }
+                .menuStyle(.button)
                 .buttonStyle(.glassProminent)
                 .accessibilityIdentifier("add")
         } content: {
@@ -62,6 +63,7 @@ struct ServiceScreen: View {
                         if let r = reminders.first(where: { $0.uid == due.id }) {
                             Button { sheet = .reminder(r) } label: { ReminderRow(due: due) }
                                 .buttonStyle(.plain)
+                                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                                 .listRowBackground(Theme.card)
                                 .swipeActions(edge: .leading) {
                                     Button("C'est fait", systemImage: "checkmark") {
@@ -130,7 +132,7 @@ struct ServiceScreen: View {
             HStack {
                 Text(due.reminder.title).font(.title3.weight(.semibold)).lineLimit(1)
                 Spacer()
-                Label(due.status.label, systemImage: due.status.symbol).font(.footnote.weight(.semibold)).foregroundStyle(due.status.lamp)
+                StatusTag(text: due.status.label, status: due.status, color: due.status.lamp)
             }
             if let h = due.headline {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -157,11 +159,8 @@ private struct ReminderRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(due.reminder.title).font(.body.weight(.medium)).lineLimit(1)
-                Spacer(minLength: 8)
-                Label(due.summary, systemImage: due.status.symbol).font(.footnote.weight(.semibold)).foregroundStyle(due.status.color).lineLimit(1).layoutPriority(1)
-            }
+            TitleWithStatus(title: { Text(due.reminder.title).font(.body.weight(.medium)).lineLimit(1) },
+                            status: StatusTag(text: due.summary.capitalizedFirst, status: due.status, color: due.status.color))
             TickStrip(progress: due.progress, count: 48, color: due.status.color, track: Theme.ink.opacity(0.12)).frame(height: 9)
             Text(target).font(.footnote).foregroundStyle(.secondary)
         }

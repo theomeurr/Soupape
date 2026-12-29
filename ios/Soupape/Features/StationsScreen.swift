@@ -13,7 +13,7 @@ struct StationsScreen: View {
     @State private var order = Order.price
     @State private var stations: [FuelStation] = []
     @State private var location: CLLocation?
-    @State private var isLoading = false
+    @State private var isLoading = true
     @State private var error: String?
     @State private var camera = MapCameraPosition.automatic
     @State private var selected: FuelStation?
@@ -134,12 +134,17 @@ struct StationsScreen: View {
     private func load() async {
         isLoading = true
         defer { isLoading = false }
+        let radius = radius
         do {
             let here = if let location { location } else { try await LocationFinder.current() }
             location = here
             stations = try await StationService.nearby(here, radiusKm: radius)
             error = nil
             withAnimation { camera = .region(MKCoordinateRegion(center: here.coordinate, latitudinalMeters: Double(radius) * 1100, longitudinalMeters: Double(radius) * 1100)) }
+            // Les prix d'abord ; les enseignes complètent la liste quand Plans répond.
+            isLoading = false
+            let named = await StationService.addingBrands(to: stations, around: here.coordinate, radiusKm: radius)
+            if !Task.isCancelled { stations = named }
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
         } catch {

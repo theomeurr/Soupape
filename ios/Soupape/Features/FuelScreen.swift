@@ -46,7 +46,7 @@ struct FuelScreen: View {
                 NavigationLink { StationsScreen() } label: {
                     Label {
                         Text("Prix à la pompe")
-                        Text("Les stations les moins chères autour de toi")
+                        Text("Les moins chères autour de toi")
                     } icon: { Image(systemName: "mappin.and.ellipse").foregroundStyle(Theme.ink) }
                 }
                 .accessibilityIdentifier("stations")

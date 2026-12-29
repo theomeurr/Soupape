@@ -64,10 +64,48 @@ extension View {
     func entryActions(open: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
         Button(action: open) { self }
             .buttonStyle(.plain)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 48 }
             .listRowBackground(Theme.card)
             .swipeActions(edge: .trailing) {
                 Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
             }
+    }
+}
+
+/// Voyant : symbole et texte serrés, toujours lisible sans la couleur.
+struct StatusTag: View {
+    var text: String
+    var status: DueStatus
+    var color: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: status.symbol)
+            Text(text)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(color)
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Titre et voyant sur une ligne si ça tient, sinon l'un sous l'autre.
+struct TitleWithStatus<Title: View>: View {
+    @ViewBuilder var title: Title
+    var status: StatusTag?
+
+    var body: some View {
+        if let status {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { title.fixedSize(); Spacer(minLength: 0); status }
+                VStack(alignment: .leading, spacing: 4) { title; status }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            title.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

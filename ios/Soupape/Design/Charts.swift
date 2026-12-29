@@ -7,7 +7,7 @@ struct PeriodChart: View {
     var buckets: (Period) -> [Bucket]
     var format: (Double) -> String
     @State private var period: Period
-    @State private var picked: Date?
+    @State private var picked: String?
 
     init(_ title: String, period: Period = .month, format: @escaping (Double) -> String, buckets: @escaping (Period) -> [Bucket]) {
         self.title = title
@@ -18,7 +18,7 @@ struct PeriodChart: View {
 
     var body: some View {
         let data = buckets(period)
-        let selected = picked.flatMap { d in data.last { $0.start <= d } } ?? data.last
+        let selected = picked.flatMap { k in data.first { key($0.start) == k } } ?? data.last
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.headline)
@@ -37,7 +37,7 @@ struct PeriodChart: View {
                 .accessibilityElement(children: .combine)
             }
             Chart(data) { b in
-                BarMark(x: .value("Période", b.start, unit: period.component), y: .value(title, b.value), width: .ratio(0.62))
+                BarMark(x: .value("Période", key(b.start)), y: .value(title, b.value), width: .ratio(0.62))
                     .cornerRadius(5)
                     .foregroundStyle(b.start == selected?.start ? Theme.needle : Theme.ink.opacity(0.82))
                     .accessibilityLabel(label(b.start))
@@ -45,9 +45,10 @@ struct PeriodChart: View {
             }
             .chartXSelection(value: $picked)
             .chartXAxis {
-                AxisMarks(values: data.map(\.start)) { v in
-                    if let d = v.as(Date.self) {
-                        AxisValueLabel(centered: true) {
+                AxisMarks(values: data.map { key($0.start) }) { v in
+                    if data.indices.contains(v.index) {
+                        let d = data[v.index].start
+                        AxisValueLabel {
                             Text(period == .month ? d.formatted(Date.FormatStyle(locale: Fmt.locale).month(.narrow)) : d.formatted(.dateTime.year()))
                         }
                     }
@@ -60,6 +61,8 @@ struct PeriodChart: View {
         .onChange(of: period) { picked = nil }
         .animation(.snappy, value: period)
     }
+
+    private func key(_ d: Date) -> String { Day.formatter.string(from: d) }
 
     private func label(_ d: Date) -> String {
         period == .month ? Fmt.monthYear(d) : d.formatted(.dateTime.year())

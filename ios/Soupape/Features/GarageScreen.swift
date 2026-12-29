@@ -128,15 +128,13 @@ struct DocumentsScreen: View {
             ForEach(documents) { d in
                 HStack(spacing: 12) {
                     Image(systemName: DocumentKind.symbol(d.type)).font(.callout).frame(width: 36, height: 36).background(Theme.ink.opacity(0.07), in: .circle)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(d.title).font(.body.weight(.medium)).lineLimit(1)
-                        Text([d.type, d.reference.nilIfEmpty].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if let e = d.expiryDate {
-                        let s: DueStatus = e < Calendar.current.startOfDay(for: .now) ? .overdue : e < .now.addingTimeInterval(30 * 86_400) ? .soon : .ok
-                        Label(s == .overdue ? "Expiré" : Fmt.date(e), systemImage: s.symbol).font(.footnote.weight(.semibold)).foregroundStyle(s.color)
-                    }
+                    TitleWithStatus(title: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.title).font(.body.weight(.medium)).lineLimit(1)
+                            Text([d.title == d.type ? nil : d.type, d.reference.nilIfEmpty].compactMap { $0 }.joined(separator: " · ").nilIfEmpty ?? "Document")
+                                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }, status: d.expiryDate.map(status))
                 }
                 .foregroundStyle(Theme.ink)
                 .contentShape(.rect)
@@ -153,6 +151,11 @@ struct DocumentsScreen: View {
         }
         .sheet(isPresented: $isAdding) { DocumentEditor(document: nil) }
         .sheet(item: $edited) { DocumentEditor(document: $0) }
+    }
+
+    private func status(_ expiry: Date) -> StatusTag {
+        let s: DueStatus = expiry < Calendar.current.startOfDay(for: .now) ? .overdue : expiry < .now.addingTimeInterval(30 * 86_400) ? .soon : .ok
+        return StatusTag(text: s == .overdue ? "Expiré" : Fmt.date(expiry), status: s, color: s.color)
     }
 }
 

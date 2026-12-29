@@ -27,7 +27,7 @@ enum Fmt {
 
     /// Sans centimes à partir de 100 € : pour les gros chiffres.
     static func eurosShort(_ v: Double) -> String {
-        abs(v) >= 100 ? v.formatted(.currency(code: "EUR").locale(locale).precision(.fractionLength(0))) : euros(v)
+        v == 0 || abs(v) >= 100 ? v.formatted(.currency(code: "EUR").locale(locale).precision(.fractionLength(0))) : euros(v)
     }
 
     static func date(_ d: Date) -> String {

@@ -44,13 +44,12 @@ enum StationService {
             URLQueryItem(name: "order_by", value: "distance(geom, \(point))"),
             URLQueryItem(name: "limit", value: "100"),
         ]
-        async let brands = brands(around: location.coordinate, radiusKm: radiusKm)
-        let (data, response) = try await URLSession.shared.data(from: url.url!)
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url.url!, timeoutInterval: 20))
         if let code = (response as? HTTPURLResponse)?.statusCode, code != 200 { throw Failure.server(code) }
-        return parse(data, from: location, brands: await brands)
+        return parse(data, from: location)
     }
 
-    static func parse(_ data: Data, from location: CLLocation, brands: [MKMapItem] = []) -> [FuelStation] {
+    static func parse(_ data: Data, from location: CLLocation) -> [FuelStation] {
         let results = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["results"] as? [[String: Any]] ?? []
         return results.compactMap { r in
             guard let id = r["id"] as? Int, let geom = r["geom"] as? [String: Any],
@@ -62,21 +61,23 @@ enum StationService {
             }
             guard !quotes.isEmpty else { return nil }
             let place = CLLocation(latitude: lat, longitude: lon)
-            return FuelStation(id: id, brand: brand(at: place, in: brands), address: (r["adresse"] as? String ?? "Station").capitalized(with: Fmt.locale),
+            return FuelStation(id: id, address: (r["adresse"] as? String ?? "Station").capitalized(with: Fmt.locale),
                                city: (r["ville"] as? String ?? "").capitalized(with: Fmt.locale), coordinate: place.coordinate,
                                distance: place.distance(from: location), quotes: quotes)
         }
     }
 
-    // Les données officielles ne donnent pas l'enseigne : on la retrouve dans Plans, par proximité.
-    private static func brands(around center: CLLocationCoordinate2D, radiusKm: Int) async -> [MKMapItem] {
+    /// Les données officielles ne donnent pas l'enseigne : on la retrouve dans Plans, par proximité.
+    static func addingBrands(to stations: [FuelStation], around center: CLLocationCoordinate2D, radiusKm: Int) async -> [FuelStation] {
         let request = MKLocalPointsOfInterestRequest(center: center, radius: Double(radiusKm) * 1000)
         request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.gasStation])
-        return (try? await MKLocalSearch(request: request).start().mapItems) ?? []
-    }
-
-    private static func brand(at place: CLLocation, in items: [MKMapItem]) -> String? {
-        items.map { ($0.name, $0.location.distance(from: place)) }.filter { $0.1 < 150 }.min { $0.1 < $1.1 }?.0
+        guard let items = try? await MKLocalSearch(request: request).start().mapItems else { return stations }
+        return stations.map { s in
+            let place = CLLocation(latitude: s.coordinate.latitude, longitude: s.coordinate.longitude)
+            var s = s
+            s.brand = items.map { ($0.name, $0.location.distance(from: place)) }.filter { $0.1 < 150 }.min { $0.1 < $1.1 }?.0
+            return s
+        }
     }
 }
 

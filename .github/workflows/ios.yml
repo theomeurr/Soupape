@@ -36,7 +36,7 @@ jobs:
           set -o pipefail
           xcrun simctl location "$UDID" set 43.2965,5.3698
           xcodebuild test-without-building -project Soupape.xcodeproj -scheme Soupape -destination "id=$UDID" -derivedDataPath build -resultBundlePath out.xcresult \
-            | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST"
+            | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST|STATIONS"
       - name: Compile la version App Store
         run: |
           set -o pipefail

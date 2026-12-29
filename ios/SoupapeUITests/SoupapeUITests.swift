@@ -26,14 +26,20 @@ final class SoupapeUITests: XCTestCase {
     }
 
     func testTabs() {
-        launch("mileage")
-        for (label, name) in [("Kilométrage", "1-kilometrage"), ("Essence", "2-essence"), ("Entretien", "3-entretien"), ("Assurance", "4-assurance")] {
-            app.tabBars.buttons[label].tap()
+        for (id, label, name) in [("mileage", "Kilométrage", "1-kilometrage"), ("fuel", "Essence", "2-essence"), ("service", "Entretien", "3-entretien"), ("insurance", "Assurance", "4-assurance")] {
+            launch(id)
             XCTAssertTrue(app.navigationBars[label].waitForExistence(timeout: 5))
             shot(name)
             app.swipeUp()
             shot(name + "-bas")
-            app.swipeDown()
+        }
+    }
+
+    func testSwitchesTabs() {
+        launch("mileage")
+        for label in ["Essence", "Entretien", "Assurance", "Kilométrage"] {
+            app.tabBars.buttons[label].tap()
+            XCTAssertTrue(app.navigationBars[label].waitForExistence(timeout: 5))
         }
     }
 
@@ -80,8 +86,11 @@ final class SoupapeUITests: XCTestCase {
         app.buttons["stations"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
         if allow.waitForExistence(timeout: 8) { allow.tap() }
-        XCTAssertTrue(row("Le moins cher").waitForExistence(timeout: 40))
+        let found = row("Le moins cher").waitForExistence(timeout: 45)
         shot("9-stations")
+        // Le service officiel peut être injoignable : il faut alors un message clair, jamais un chargement sans fin.
+        XCTAssertTrue(found || row("Stations indisponibles").exists)
+        print("STATIONS EN DIRECT : \(found ? "oui" : "non")")
     }
 
     func testEmptyAndDark() {
