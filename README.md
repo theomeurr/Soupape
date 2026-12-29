@@ -3,6 +3,8 @@
 PWA personnelle de suivi auto : **kilométrage**, **essence** et **entretien**.
 Installable sur iPhone/Android, fonctionne **hors-ligne**, données stockées **localement** sur l'appareil.
 
+> 📱 L'app iPhone native est dans [`ios/`](ios/README.md). Ce qui suit concerne la version web.
+
 - 3 catégories dans une barre d'onglets « liquid glass » animée (style iOS)
 - Un bouton discret 📈 sur chaque catégorie ouvre les graphiques (par mois / année)
 - Calculs automatiques : consommation (L/100 km), prix moyen au litre, coût au km, distance/mois…
