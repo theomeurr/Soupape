@@ -60,14 +60,14 @@ struct EntryRow: View {
 }
 
 extension View {
-    /// Ligne qui ouvre une fiche au toucher et se supprime au balayage.
-    func entryActions(open: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
+    /// Ligne qui ouvre une fiche au toucher et, si `delete` est fourni, se supprime au balayage.
+    func entryActions(open: @escaping () -> Void, delete: (() -> Void)? = nil) -> some View {
         Button(action: open) { self }
             .buttonStyle(.plain)
             .alignmentGuide(.listRowSeparatorLeading) { _ in 48 }
             .listRowBackground(Theme.card)
             .swipeActions(edge: .trailing) {
-                Button("Supprimer", systemImage: "trash", role: .destructive, action: delete)
+                if let delete { Button("Supprimer", systemImage: "trash", role: .destructive, action: delete) }
             }
     }
 }
@@ -169,17 +169,22 @@ struct NumberField: View {
     var prompt = ""
     var isComputed = false
     var keyboard: UIKeyboardType = .decimalPad
+    var entry: DecimalEntry?
     @Binding var text: String
 
     var body: some View {
         LabeledContent {
             HStack(spacing: 5) {
-                TextField(title, text: $text, prompt: Text(prompt))
-                    .keyboardType(keyboard)
-                    .multilineTextAlignment(.trailing)
-                    .font(.body.weight(.medium).monospacedDigit())
-                    .foregroundStyle(isComputed ? Theme.needle : Theme.ink)
-                    .accessibilityIdentifier(title)
+                if let entry {
+                    DecimalTextField(title: title, prompt: prompt, entry: entry, color: isComputed ? Theme.needle : Theme.ink, text: $text)
+                } else {
+                    TextField(title, text: $text, prompt: Text(prompt))
+                        .keyboardType(keyboard)
+                        .multilineTextAlignment(.trailing)
+                        .font(.body.weight(.medium).monospacedDigit())
+                        .foregroundStyle(isComputed ? Theme.needle : Theme.ink)
+                        .accessibilityIdentifier(title)
+                }
                 Text(unit).foregroundStyle(.secondary)
             }
         } label: {

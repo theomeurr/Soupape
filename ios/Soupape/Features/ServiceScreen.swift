@@ -137,7 +137,7 @@ struct ServiceScreen: View {
             }
             if let h = due.headline {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(h.value).font(.system(size: 46, weight: .semibold).width(.expanded).monospacedDigit()).contentTransition(.numericText())
+                    Text(h.value).font(.system(size: 46, weight: .semibold).monospacedDigit()).contentTransition(.numericText())
                     Text(h.unit + (due.status == .overdue ? " de retard" : " restants")).foregroundStyle(Theme.OnCluster.secondary)
                 }
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -180,7 +180,7 @@ extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-private struct Breakdown: View {
+struct Breakdown: View {
     var items: [(name: String, total: Double)]
 
     var body: some View {
@@ -219,7 +219,7 @@ private struct ServiceEditor: View {
         _date = State(initialValue: entry?.date ?? .now)
         _category = State(initialValue: entry?.category ?? ServiceCategory.oil.rawValue)
         _title = State(initialValue: entry?.title ?? "")
-        _cost = State(initialValue: Fmt.input(entry?.cost, 2))
+        _cost = State(initialValue: Fmt.fixed(entry?.cost))
         _odometer = State(initialValue: Fmt.input(entry?.odometer, 0))
         _garage = State(initialValue: entry?.garage ?? "")
         _note = State(initialValue: entry?.note ?? "")
@@ -237,7 +237,7 @@ private struct ServiceEditor: View {
                     ForEach(ServiceCategory.allCases) { Label($0.rawValue, systemImage: ServiceCategory.symbol($0.rawValue)).tag($0.rawValue) }
                 }
                 TextRow(title: "Intitulé", prompt: category, text: $title)
-                NumberField(title: "Coût", unit: "€", prompt: "0", text: $cost)
+                NumberField(title: "Coût", unit: "€", prompt: "0,00", entry: .hundredths, text: $cost)
             }
             Section {
                 DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)

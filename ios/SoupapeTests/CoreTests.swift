@@ -34,6 +34,16 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try Backup.decode(Data(#"{"hello":1}"#.utf8)))
     }
 
+    // MARK: Cotisation automatique
+
+    func testScheduleClampsShortMonthsAndFindsNext() {
+        let s = InsuranceSchedule(day: 31, prices: [PriceStep(from: day("2026-01-31"), amount: 50), PriceStep(from: day("2026-03-01"), amount: 40)])
+        XCTAssertEqual(s.dues(through: day("2026-04-30")).map(\.date), ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"].map(day))
+        XCTAssertEqual(s.dues(through: day("2026-04-30")).map(\.amount), [50, 50, 40, 40])
+        XCTAssertEqual(s.next(after: day("2026-04-30"))?.date, day("2026-05-31"))
+        XCTAssertEqual(InsuranceSchedule.months(from: day("2026-11-15"), count: 3), ["2026-11", "2026-12", "2027-01"])
+    }
+
     // MARK: Statistiques
 
     func testConsumptionFullToFull() {
@@ -91,13 +101,13 @@ final class CoreTests: XCTestCase {
     func testCrossCalculation() {
         var a = FuelAmounts()
         a.set(.liters, "40"); a.set(.price, "1,9")
-        XCTAssertEqual(a.total, "76"); XCTAssertEqual(a.computed, .total)
+        XCTAssertEqual(a.total, "76,00"); XCTAssertEqual(a.computed, .total)
         a.set(.price, "2")
-        XCTAssertEqual(a.total, "80")
+        XCTAssertEqual(a.total, "80,00")
 
         var b = FuelAmounts()
         b.set(.total, "78,63"); b.set(.liters, "42,5")
-        XCTAssertEqual(b.price, "1,85")
+        XCTAssertEqual(b.price, "1,850")
 
         var c = FuelAmounts()
         c.set(.price, "1,85"); c.set(.total, "50")
@@ -111,7 +121,8 @@ final class CoreTests: XCTestCase {
     func testParsesReceipt() {
         let r = ReceiptParser.parse(["E.LECLERC", "STATION SERVICE", "05.06.2026 14:32", "POMPE 4  SP95-E10", "VOLUME 42,50 L",
                                      "PRIX/L 1,850 EUR", "TOTAL TTC 78,63 EUR", "TVA 20,00% 11,93"], now: day("2026-06-19"))
-        XCTAssertEqual(r, Receipt(liters: 42.50, pricePerLiter: 1.850, total: 78.63, date: day("2026-06-05"), station: "Leclerc", fuelType: "SP95-E10"))
+        XCTAssertEqual(r, Receipt(liters: 42.50, pricePerLiter: 1.850, total: 78.63, date: Day.date(day("2026-06-05"), time: "14:32"), hasTime: true,
+                                  station: "Leclerc", fuelType: "SP95-E10", isVerified: true))
     }
 
     func testReceiptFallbacksAndTraps() {
@@ -122,6 +133,50 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(t.station)
         XCTAssertEqual(ReceiptParser.parse(["TOTAL", "SP98"]).station, "Total")
         XCTAssertEqual(ReceiptParser.parse(["bonjour"]).found, [])
+    }
+
+    func testReceiptCrossChecksReadings() {
+        // Deux lectures fausses chacune à un endroit : le calcul retrouve les trois bons nombres.
+        let a = ReceiptReading(rows: ["VOLUME 47,50 L", "PRIX/L 1,850", "TOTAL 78,63"]), b = ReceiptReading(rows: ["VOLUME 42,50 L", "PRIX/L 1,350", "TOTAL 78,63"], weight: 0.5)
+        let r = ReceiptParser.parse([a, b])
+        XCTAssertEqual([r.liters, r.pricePerLiter, r.total], [42.5, 1.85, 78.63])
+        XCTAssertTrue(r.isVerified)
+        // Virgule effacée, O pour 0, préautorisation à ignorer.
+        let s = ReceiptParser.parse(["PRE-AUTORISATION 150,00 EUR", "GAZOLE", "42,5O L", "1,850 €/L", "MONTANT 7863"])
+        XCTAssertEqual([s.liters, s.pricePerLiter, s.total], [42.5, 1.85, 78.63])
+        let u = ReceiptParser.parse(["VOLUME 42,50 L", "TOTAL 28,00 EUR", "PRIX/L 1,850"])
+        XCTAssertFalse(u.isVerified)
+    }
+
+    func testReceiptTimeAndFuel() {
+        let now = day("2026-12-30")
+        let r = ReceiptParser.parse(["OUVERT 7H00 - 21H30", "LE 28-11-26 06:58", "SP95-E1O", "SANS ETHANOL"], now: now)
+        XCTAssertEqual(r.date, Day.date(day("2026-11-28"), time: "06:58"))
+        XCTAssertEqual(r.fuelType, "SP95-E10")
+        XCTAssertEqual(ReceiptParser.parse(["12 déc. 2026", "SANS PLOMB 98"], now: now).date, day("2026-12-12"))
+    }
+
+    // MARK: Virgule automatique
+
+    /// Simule la frappe ; « < » efface.
+    private func type(_ keys: String, _ entry: DecimalEntry, from start: String = "") -> String {
+        keys.reduce(start) { entry.format(old: $0, new: $1 == "<" ? String($0.dropLast()) : $0 + String($1)) }
+    }
+
+    func testAutomaticComma() {
+        XCTAssertEqual(type("4", .hundredths), "0,04")
+        XCTAssertEqual(type("4250", .hundredths), "42,50")
+        XCTAssertEqual(type("12050", .hundredths), "120,50")
+        XCTAssertEqual(type("4250<", .hundredths), "4,25")
+        XCTAssertEqual(type("4<", .hundredths), "")
+        XCTAssertEqual(type("42,5", .hundredths), "42,5")
+        XCTAssertEqual(type("42,50", .hundredths), "42,50")
+        XCTAssertEqual(type("<", .hundredths, from: "54,30"), "5,43")
+        XCTAssertEqual(DecimalEntry.hundredths.format(old: "", new: "42.50"), "42,50")
+        XCTAssertEqual(type("1850", .pricePerLiter), "1,850")
+        XCTAssertEqual(type("1,8509", .pricePerLiter), "1,850")
+        XCTAssertEqual(type("0749", .pricePerLiter), "0,749")
+        XCTAssertEqual(type("18<<", .pricePerLiter), "")
     }
 
     func testRowsAreRebuilt() {

@@ -1,13 +1,13 @@
 import SwiftData
 import SwiftUI
 
-@main
-struct SoupapeApp: App {
-    private let container: ModelContainer = {
+/// Une seule base pour l'interface et pour Siri, qui peut lancer l'app en arrière-plan.
+@MainActor
+enum AppData {
+    static let container: ModelContainer = {
         let demo = ProcessInfo.processInfo.arguments.contains("-demo")
-        let schema = Schema([FillUp.self, OdometerReading.self, ServiceEntry.self, ServiceReminder.self, VehicleDocument.self, InsurancePayment.self, Attachment.self])
         do {
-            let c = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: demo))
+            let c = try CloudSync.makeContainer(AppSchema.current, inMemory: demo)
             #if DEBUG
             if demo { try DemoData.fill(c.mainContext) }
             #endif
@@ -16,17 +16,20 @@ struct SoupapeApp: App {
             fatalError("Base de données inaccessible : \(error)")
         }
     }()
+}
 
+@main
+struct SoupapeApp: App {
     var body: some Scene {
         WindowGroup {
-            RootView().environment(\.locale, Fmt.locale)
+            RootView().environment(\.locale, Fmt.locale).overlay { LaunchOverlay() }
         }
-        .modelContainer(container)
+        .modelContainer(AppData.container)
     }
 }
 
 struct RootView: View {
-    enum Screen: String { case mileage, fuel, service, insurance }
+    enum Screen: String { case mileage, fuel, service, insurance, expenses }
 
     @AppStorage(SettingsKey.appearance) private var appearance = Appearance.light
     @Environment(\.modelContext) private var context
@@ -40,13 +43,16 @@ struct RootView: View {
             Tab("Essence", systemImage: "fuelpump.fill", value: .fuel) { FuelScreen() }
             Tab("Entretien", systemImage: "wrench.and.screwdriver.fill", value: .service) { ServiceScreen() }
             Tab("Assurance", systemImage: "shield.lefthalf.filled", value: .insurance) { InsuranceScreen() }
+            Tab("Frais", systemImage: "creditcard.fill", value: .expenses) { ExpensesScreen() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory { QuickFill(request: $request) }
         .tint(Theme.ink)
         .preferredColorScheme(appearance.scheme)
         .sheet(item: $request) { FillEditor($0) }
-        .onChange(of: phase) { if phase != .active { Alerts.refresh(context) } }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { try? AutoInsurance.catchUp(context) } else { Alerts.refresh(context) }
+        }
     }
 }
 

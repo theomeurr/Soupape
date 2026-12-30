@@ -19,7 +19,8 @@ import SwiftData
 
     var record: FuelRecord {
         FuelRecord(id: uid, date: date, odometer: odometer ?? 0, liters: liters, pricePerLiter: pricePerLiter,
-                   totalCost: totalCost, fullTank: fullTank, fuelType: fuelType, station: station.nilIfEmpty, note: note.nilIfEmpty)
+                   totalCost: totalCost, fullTank: fullTank, fuelType: fuelType, station: station.nilIfEmpty, note: note.nilIfEmpty,
+                   time: Day.time(date))
     }
 }
 

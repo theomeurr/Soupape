@@ -26,6 +26,12 @@ enum CSVExport {
              b.insurance.sorted { $0.date < $1.date }.map {
                  [d($0.date), $0.insurer ?? "", $0.formula ?? "", n($0.amount, 2), n($0.periodMonths.map(Double.init)), d($0.renewalDate), $0.note ?? ""]
              }),
+            ("Autres dépenses", ["Date", "Catégorie", "Montant (€)", "Professionnel", "Note"],
+             b.expenses.sorted { $0.date < $1.date }.map { [d($0.date), $0.category, n($0.amount, 2), $0.isWork ? "oui" : "non", $0.note ?? ""] }),
+            ("Trajets professionnels", ["Date", "Motif", "Destination", "Aller (km)", "Aller-retour", "Total (km)", "Note"],
+             b.trips.sorted { $0.date < $1.date }.map {
+                 [d($0.date), $0.purpose, $0.destination ?? "", n($0.km, 1), $0.isRoundTrip ? "oui" : "non", n($0.isRoundTrip ? $0.km * 2 : $0.km, 1), $0.note ?? ""]
+             }),
             ("Documents", ["Intitulé", "Type", "Expiration", "Référence", "Note"],
              b.documents.map { [$0.title, $0.type, d($0.expiryDate), $0.reference ?? "", $0.note ?? ""] }),
             ("Rappels", ["Intitulé", "Catégorie", "Tous les (km)", "Tous les (mois)", "Dernier le", "Dernier à (km)"],

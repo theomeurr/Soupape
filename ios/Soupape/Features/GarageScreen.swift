@@ -43,6 +43,11 @@ struct GarageScreen: View {
                 } header: { Text("Réglages") } footer: { Text("Une notification avant les rappels datés, le renouvellement de l'assurance et l'expiration des documents.") }
 
                 Section {
+                    LabeledContent { Text(cloud.value) } label: { Label("Sauvegarde iCloud", systemImage: cloud.symbol) }
+                        .accessibilityIdentifier("icloud")
+                } footer: { Text(cloud.detail) }
+
+                Section {
                     Button("Carnet d'entretien (PDF)", systemImage: "book.closed") { share { try Exporter.logbook(context, vehicle: name.nilIfEmpty ?? "Ma voiture") } }
                     Button("Tableur (CSV)", systemImage: "tablecells") { share { try Exporter.csv(context) } }
                     Button("Sauvegarde complète", systemImage: "square.and.arrow.up") { share { try Exporter.backup(context) } }
@@ -59,18 +64,32 @@ struct GarageScreen: View {
             .navigationTitle("Garage")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
+            .task { await CloudSync.shared.checkAccount() }
             .sheet(item: $shared) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
             .fileImporter(isPresented: $picksBackup, allowedContentTypes: [.json], onCompletion: open)
             .confirmationDialog("Importer \(pending?.count ?? 0) éléments ?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                                 titleVisibility: .visible, presenting: pending) { b in
                 Button("Ajouter à mes données") { run(b, .merge) }
                 Button("Remplacer toutes mes données", role: .destructive) { run(b, .replace) }
-            } message: { _ in Text("En ajoutant, ce qui est déjà présent n'est pas dupliqué.") }
+            } message: { _ in Text("En ajoutant, ce qui est déjà présent n'est pas dupliqué. Remplacer efface aussi la copie iCloud des données actuelles.") }
             .confirmationDialog("Effacer toutes les données ?", isPresented: $confirmsErase, titleVisibility: .visible) {
                 Button("Tout effacer", role: .destructive) {
                     do { try BackupStore.eraseAll(context); message = "Tout a été effacé." } catch { message = error.localizedDescription }
                 }
-            } message: { Text("Pleins, relevés, entretiens, cotisations, documents et pièces jointes. Pense à exporter une sauvegarde avant.") }
+            } message: { Text("Pleins, relevés, trajets, entretiens, cotisations, dépenses, documents et pièces jointes, y compris dans iCloud. Pense à exporter une sauvegarde avant.") }
+        }
+    }
+
+    private var cloud: (value: String, symbol: String, detail: String) {
+        switch CloudSync.shared.state {
+        case .off: ("Indisponible", "icloud.slash", "Pense à exporter une sauvegarde complète de temps en temps.")
+        case .waiting: ("En attente", "icloud", "Le premier envoi part tout seul, de préférence en Wi-Fi.")
+        case .syncing: ("Envoi…", "arrow.clockwise.icloud", "Tes données sont copiées dans ton espace iCloud privé.")
+        case .done(let date): (Calendar.current.isDateInToday(date) ? "Aujourd'hui, \(Day.time(date) ?? "00:00")" : Fmt.date(date), "checkmark.icloud",
+                               "Date du dernier envoi. Chaque modification est copiée dans ton espace iCloud privé, suppressions comprises.")
+        case .noAccount: ("Non connecté", "icloud.slash", "Connecte-toi à iCloud dans Réglages et vérifie que Soupape y est autorisée.")
+        case .full: ("Espace plein", "exclamationmark.icloud", "Ton espace iCloud est plein : les nouvelles données restent sur cet iPhone.")
+        case .retrying: ("Nouvel essai", "exclamationmark.icloud", "L'envoi n'a pas abouti. Il reprendra automatiquement ; tes données sont bien sur cet iPhone.")
         }
     }
 

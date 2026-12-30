@@ -26,7 +26,7 @@ final class SoupapeUITests: XCTestCase {
     }
 
     func testTabs() {
-        for (id, label, name) in [("mileage", "Kilométrage", "1-kilometrage"), ("fuel", "Essence", "2-essence"), ("service", "Entretien", "3-entretien"), ("insurance", "Assurance", "4-assurance")] {
+        for (id, label, name) in [("mileage", "Kilométrage", "1-kilometrage"), ("fuel", "Essence", "2-essence"), ("service", "Entretien", "3-entretien"), ("insurance", "Assurance", "4-assurance"), ("expenses", "Frais", "4-frais")] {
             launch(id)
             XCTAssertTrue(app.navigationBars[label].waitForExistence(timeout: 5))
             shot(name)
@@ -37,7 +37,7 @@ final class SoupapeUITests: XCTestCase {
 
     func testSwitchesTabs() {
         launch("mileage")
-        for label in ["Essence", "Entretien", "Assurance", "Kilométrage"] {
+        for label in ["Essence", "Entretien", "Assurance", "Frais", "Kilométrage"] {
             app.tabBars.buttons[label].tap()
             XCTAssertTrue(app.navigationBars[label].waitForExistence(timeout: 5))
         }
@@ -49,13 +49,67 @@ final class SoupapeUITests: XCTestCase {
         let liters = app.textFields["Litres"]
         XCTAssertTrue(liters.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["save"].isEnabled)
-        liters.tap(); liters.typeText("40")
-        app.textFields["Prix au litre"].tap(); app.textFields["Prix au litre"].typeText("1,9")
-        XCTAssertEqual(app.textFields["Montant"].value as? String, "76")
+        liters.tap(); liters.typeText("4000")
+        XCTAssertEqual(liters.value as? String, "40,00")
+        app.textFields["Prix au litre"].tap(); app.textFields["Prix au litre"].typeText("19")
+        XCTAssertEqual(app.textFields["Prix au litre"].value as? String, "1,9")
+        XCTAssertEqual(app.textFields["Montant"].value as? String, "76,00")
         shot("5-plein")
         app.buttons["save"].tap()
         app.swipeUp()
         XCTAssertTrue(row("76,00").waitForExistence(timeout: 5))
+    }
+
+    func testFillOdometerAppearsInMileage() {
+        launch("mileage")
+        app.buttons["quickFill"].tap()
+        let liters = app.textFields["Litres"]
+        XCTAssertTrue(liters.waitForExistence(timeout: 5))
+        liters.tap(); liters.typeText("4000")
+        app.textFields["Prix au litre"].tap(); app.textFields["Prix au litre"].typeText("1900")
+        app.swipeUp()
+        app.textFields["Compteur"].tap(); app.textFields["Compteur"].typeText("48912")
+        app.buttons["save"].tap()
+        app.swipeUp()
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS '912 km' AND label CONTAINS 'Plein'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        shot("17-releves")
+        added.tap()
+        XCTAssertTrue(app.navigationBars["Plein"].waitForExistence(timeout: 5))
+    }
+
+    func testAddExpense() {
+        launch("expenses")
+        app.buttons["add"].tap()
+        let amount = app.textFields["Montant"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.tap(); amount.typeText("780")
+        shot("18-depense")
+        app.buttons["save"].tap()
+        app.swipeUp()
+        XCTAssertTrue(row("7,80").waitForExistence(timeout: 5))
+    }
+
+    func testWorkTripFeedsAllowance() {
+        launch("mileage")
+        let trips = app.buttons["trips"]
+        XCTAssertTrue(trips.waitForExistence(timeout: 5))
+        if !trips.isHittable { app.swipeUp() }
+        trips.tap()
+        app.buttons["addTrip"].tap()
+        let km = app.textFields["Distance de l'aller"]
+        XCTAssertTrue(km.waitForExistence(timeout: 5))
+        km.tap(); km.typeText("50")
+        app.textFields["Motif"].tap(); app.textFields["Motif"].typeText("Chantier")
+        shot("19-trajet")
+        app.buttons["save"].tap()
+        XCTAssertTrue(row("Chantier").waitForExistence(timeout: 5))
+        shot("20-trajets")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(row("cette année").waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Barème'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Barème kilométrique"].waitForExistence(timeout: 5))
+        shot("21-bareme")
     }
 
     func testGarageAndDocuments() {
@@ -79,6 +133,18 @@ final class SoupapeUITests: XCTestCase {
         app.buttons["save"].tap()
         app.swipeUp()
         XCTAssertTrue(row("Courroie").waitForExistence(timeout: 5))
+    }
+
+    func testAutoInsurance() {
+        launch("insurance")
+        let auto = app.buttons["autoInsurance"]
+        XCTAssertTrue(auto.waitForExistence(timeout: 5))
+        auto.tap()
+        XCTAssertTrue(app.navigationBars["Cotisation automatique"].waitForExistence(timeout: 5))
+        shot("15-cotisation-auto")
+        app.buttons["save"].tap()
+        XCTAssertTrue(row("prochaine le").waitForExistence(timeout: 5))
+        shot("16-assurance-auto")
     }
 
     func testStations() {

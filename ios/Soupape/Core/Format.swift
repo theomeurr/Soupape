@@ -8,6 +8,19 @@ enum Day {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
+
+    /// Heure « 14:32 », absente à minuit pile (jour saisi sans heure).
+    static func time(_ d: Date) -> String? {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        guard let h = c.hour, let m = c.minute, h + m > 0 else { return nil }
+        return String(format: "%02d:%02d", h, m)
+    }
+
+    static func date(_ day: Date, time: String?) -> Date {
+        let p = (time ?? "").split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2 else { return day }
+        return Calendar.current.date(bySettingHour: p[0], minute: p[1], second: 0, of: day) ?? day
+    }
 }
 
 enum Fmt {
@@ -18,6 +31,8 @@ enum Fmt {
     }
 
     static func km(_ v: Double) -> String { number(v.rounded()) + " km" }
+    /// Trajets : une décimale si besoin.
+    static func trip(_ v: Double) -> String { v.formatted(.number.locale(locale).precision(.fractionLength(0...1))) + " km" }
     static func liters(_ v: Double) -> String { number(v, 2) + " L" }
     static func pricePerLiter(_ v: Double) -> String { number(v, 3) + " €" }
 
@@ -47,6 +62,12 @@ enum Fmt {
         let cleaned = text.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")
         guard let v = Double(cleaned), v.isFinite else { return nil }
         return v
+    }
+
+    /// Même chose avec toutes ses décimales : « 42,50 ».
+    static func fixed(_ v: Double?, _ digits: Int = 2) -> String {
+        guard let v, v.isFinite, v > 0 else { return "" }
+        return v.formatted(.number.locale(locale).precision(.fractionLength(digits)).grouping(.never))
     }
 
     /// Valeur prête à être réaffichée dans un champ : pas de zéros inutiles, virgule décimale.

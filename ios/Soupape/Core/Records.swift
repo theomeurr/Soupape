@@ -15,6 +15,8 @@ struct FuelRecord: Codable, Equatable {
     var fuelType: String?
     var station: String?
     var note: String?
+    /// « 14:32 ». `date` ne garde que le jour dans le fichier ; la version web ignore ce champ.
+    var time: String?
 }
 
 struct MileageRecord: Codable, Equatable {
@@ -69,6 +71,26 @@ struct InsuranceRecord: Codable, Equatable {
     var photos: [String]?
 }
 
+/// Dépenses et trajets : propres à l'app, la version web les ignore.
+struct ExpenseRecord: Codable, Equatable {
+    var id: String
+    var date: Date
+    var category: String
+    var amount: Double
+    var isWork: Bool
+    var note: String?
+}
+
+struct TripRecord: Codable, Equatable {
+    var id: String
+    var date: Date
+    var purpose: String
+    var destination: String?
+    var km: Double
+    var isRoundTrip: Bool
+    var note: String?
+}
+
 struct SettingsRecord: Codable, Equatable {
     var carName: String?
     var currency: String?
@@ -85,6 +107,10 @@ struct Backup: Codable, Equatable {
     var reminders: [ReminderRecord] = []
     var documents: [DocumentRecord] = []
     var insurance: [InsuranceRecord] = []
+    var expenses: [ExpenseRecord] = []
+    var trips: [TripRecord] = []
+    /// Propre à l'app : la version web l'ignore.
+    var insuranceSchedule: InsuranceSchedule?
 
     enum Failure: LocalizedError {
         case unrecognized
@@ -92,14 +118,14 @@ struct Backup: Codable, Equatable {
     }
 
     var count: Int {
-        fuel.count + mileage.count + maintenance.count + reminders.count + documents.count + insurance.count
+        fuel.count + mileage.count + maintenance.count + reminders.count + documents.count + insurance.count + expenses.count + trips.count
     }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let lists: [CodingKeys] = [.fuel, .mileage, .maintenance, .reminders, .documents, .insurance]
+        let lists: [CodingKeys] = [.fuel, .mileage, .maintenance, .reminders, .documents, .insurance, .expenses, .trips]
         guard lists.contains(where: { c.contains($0) }) else { throw Failure.unrecognized }
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         settings = try c.decodeIfPresent(SettingsRecord.self, forKey: .settings)
@@ -109,6 +135,9 @@ struct Backup: Codable, Equatable {
         reminders = try c.decodeIfPresent([ReminderRecord].self, forKey: .reminders) ?? []
         documents = try c.decodeIfPresent([DocumentRecord].self, forKey: .documents) ?? []
         insurance = try c.decodeIfPresent([InsuranceRecord].self, forKey: .insurance) ?? []
+        expenses = try c.decodeIfPresent([ExpenseRecord].self, forKey: .expenses) ?? []
+        trips = try c.decodeIfPresent([TripRecord].self, forKey: .trips) ?? []
+        insuranceSchedule = try c.decodeIfPresent(InsuranceSchedule.self, forKey: .insuranceSchedule)
     }
 
     static func decode(_ data: Data) throws -> Backup {

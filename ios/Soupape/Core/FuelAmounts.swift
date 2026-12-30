@@ -18,9 +18,9 @@ struct FuelAmounts: Equatable {
         if t == nil, let l, let p { t = l * p }
         if p == nil, let l, let t, l > 0 { p = t / l }
         if l == nil, let p, let t, p > 0 { l = t / p }
-        self.liters = Fmt.input(l, 2)
-        self.price = Fmt.input(p, 3)
-        self.total = Fmt.input(t, 2)
+        self.liters = Fmt.fixed(l, 2)
+        self.price = Fmt.fixed(p, 3)
+        self.total = Fmt.fixed(t, 2)
     }
 
     mutating func set(_ field: Field, _ text: String) {
@@ -32,7 +32,7 @@ struct FuelAmounts: Equatable {
             if computed == field { computed = nil }
             return
         }
-        write(target, Fmt.input(value, target == .price ? 3 : 2))
+        write(target, Fmt.fixed(value, target == .price ? 3 : 2))
         computed = target
     }
 

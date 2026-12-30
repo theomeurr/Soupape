@@ -27,6 +27,9 @@ enum BackupStore {
         b.reminders = try context.fetch(FetchDescriptor<ServiceReminder>()).map(\.record)
         b.documents = try context.fetch(FetchDescriptor<VehicleDocument>()).map { $0.record(withFiles: withFiles) }
         b.insurance = try context.fetch(FetchDescriptor<InsurancePayment>()).map { $0.record(withFiles: withFiles) }
+        b.expenses = try context.fetch(FetchDescriptor<Expense>()).map(\.record)
+        b.trips = try context.fetch(FetchDescriptor<WorkTrip>()).map(\.record)
+        b.insuranceSchedule = try AutoInsurance.plan(context)?.schedule
         return b
     }
 
@@ -45,7 +48,7 @@ enum BackupStore {
 
         for r in b.fuel where isNew("fuel/" + r.id) {
             let m = FillUp()
-            m.uid = r.id; m.date = r.date; m.odometer = r.odometer > 0 ? r.odometer : nil
+            m.uid = r.id; m.date = Day.date(r.date, time: r.time); m.odometer = r.odometer > 0 ? r.odometer : nil
             m.liters = r.liters; m.pricePerLiter = r.pricePerLiter; m.totalCost = r.totalCost; m.fullTank = r.fullTank
             m.fuelType = r.fuelType ?? FuelKind.e10.rawValue; m.station = r.station ?? ""; m.note = r.note ?? ""
             context.insert(m)
@@ -82,6 +85,24 @@ enum BackupStore {
             context.insert(m)
             m.attachments = attachments(r.photos)
         }
+        for r in b.expenses where isNew("expenses/" + r.id) {
+            let m = Expense()
+            m.uid = r.id; m.date = r.date; m.category = r.category; m.amount = r.amount; m.isWork = r.isWork; m.note = r.note ?? ""
+            context.insert(m)
+        }
+        for r in b.trips where isNew("trips/" + r.id) {
+            let m = WorkTrip()
+            m.uid = r.id; m.date = r.date; m.purpose = r.purpose; m.destination = r.destination ?? ""
+            m.km = r.km; m.isRoundTrip = r.isRoundTrip; m.note = r.note ?? ""
+            context.insert(m)
+        }
+        if let schedule = b.insuranceSchedule, try AutoInsurance.plan(context) == nil {
+            let plan = InsurancePlan()
+            plan.schedule = schedule
+            context.insert(plan)
+        }
+        try AutoInsurance.dropDuplicates(context)
+        try AutoInsurance.catchUp(context)
         applySettings(b.settings, overwrite: mode == .replace)
         try context.save()
         return added
@@ -95,6 +116,9 @@ enum BackupStore {
         try context.fetch(FetchDescriptor<ServiceReminder>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<VehicleDocument>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<InsurancePayment>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<InsurancePlan>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<Expense>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<WorkTrip>()).forEach(context.delete)
         try context.save()
     }
 
@@ -118,5 +142,6 @@ private extension Backup {
     var ids: [String] {
         fuel.map { "fuel/" + $0.id } + mileage.map { "mileage/" + $0.id } + maintenance.map { "maintenance/" + $0.id }
             + reminders.map { "reminders/" + $0.id } + documents.map { "documents/" + $0.id } + insurance.map { "insurance/" + $0.id }
+            + expenses.map { "expenses/" + $0.id } + trips.map { "trips/" + $0.id }
     }
 }

@@ -90,18 +90,18 @@ struct FillEditor: View {
             }
 
             Section {
-                NumberField(title: "Litres", unit: "L", prompt: "42,50", isComputed: amounts.computed == .liters, text: binding(.liters))
-                NumberField(title: "Prix au litre", unit: "€/L", prompt: "1,850", isComputed: amounts.computed == .price, text: binding(.price))
-                NumberField(title: "Montant", unit: "€", prompt: "78,63", isComputed: amounts.computed == .total, text: binding(.total))
+                NumberField(title: "Litres", unit: "L", prompt: "42,50", isComputed: amounts.computed == .liters, entry: .hundredths, text: binding(.liters))
+                NumberField(title: "Prix au litre", unit: "€/L", prompt: "1,850", isComputed: amounts.computed == .price, entry: .pricePerLiter, text: binding(.price))
+                NumberField(title: "Montant", unit: "€", prompt: "78,63", isComputed: amounts.computed == .total, entry: .hundredths, text: binding(.total))
                 if let last = stats.last(at: station, excluding: fill?.uid) {
                     Button {
-                        amounts.set(.price, Fmt.input(last.pricePerLiter, 3))
+                        amounts.set(.price, Fmt.fixed(last.pricePerLiter, 3))
                     } label: {
                         LabeledContent("Dernier prix payé ici, le \(Fmt.dayMonth(last.date))", value: Fmt.pricePerLiter(last.pricePerLiter)).font(.subheadline)
                     }
                 }
             } footer: {
-                Text("Remplis deux champs, le troisième se calcule.")
+                Text("La virgule se place toute seule : tape 4250 pour 42,50. Remplis deux champs, le troisième se calcule.")
             }
 
             Section {
@@ -118,7 +118,7 @@ struct FillEditor: View {
             Section {
                 NumberField(title: "Compteur", unit: "km", prompt: Fmt.input(lastOdometer, 0), keyboard: .numberPad, text: $odometer)
                 Toggle("Plein complet", isOn: $fullTank)
-                DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
             } footer: {
                 Text("Le compteur et le plein complet servent à calculer ta conso.")
             }
@@ -128,7 +128,7 @@ struct FillEditor: View {
         .fullScreenCover(isPresented: $usesCamera) {
             DocumentCamera { pages in
                 usesCamera = false
-                if let page = pages.first { read(page) }
+                if !pages.isEmpty { read(pages) }
             }
             .ignoresSafeArea()
         }
@@ -141,7 +141,7 @@ struct FillEditor: View {
                     scanMessage = "Cette photo est illisible."
                     return
                 }
-                read(image)
+                read([image])
             }
         }
         .task {
@@ -156,12 +156,12 @@ struct FillEditor: View {
         Binding(get: { amounts[field] }, set: { amounts.set(field, $0) })
     }
 
-    private func read(_ image: UIImage) {
+    private func read(_ images: [UIImage]) {
         isReading = true
         scanMessage = nil
         Task {
             defer { isReading = false }
-            guard let r = try? await ReceiptReader.read(image), !r.found.isEmpty else {
+            guard let r = try? await ReceiptReader.read(images), !r.found.isEmpty else {
                 scanMessage = "Rien de lisible sur cette photo. Reprends-la bien à plat, ou saisis le plein à la main."
                 return
             }
@@ -170,9 +170,15 @@ struct FillEditor: View {
             }
             if let d = r.date { date = d }
             if let k = r.fuelType { fuel = k }
-            if let s = r.station { station = s; customStation = false }
-            scanMessage = "Lu sur le ticket : \(r.found.joined(separator: ", ")). Vérifie avant d'enregistrer."
+            if let s = r.station { station = s; customStation = !Station.brands.contains(s) }
+            scanMessage = Self.summary(r)
         }
+    }
+
+    private static func summary(_ r: Receipt) -> String {
+        let missing = r.missing.isEmpty ? "" : " Non trouvé : \(r.missing.joined(separator: ", "))."
+        if r.isVerified { return "Lu sur le ticket : \(r.found.joined(separator: ", ")). Litres × prix donne bien le montant." + missing }
+        return "Lecture incertaine, vérifie les chiffres. Lu : \(r.found.joined(separator: ", "))." + missing
     }
 
     private func save() {

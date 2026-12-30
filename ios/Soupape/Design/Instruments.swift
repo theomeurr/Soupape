@@ -15,7 +15,7 @@ struct OdometerDrums: View {
         HStack(spacing: 5) {
             ForEach(Array(digits.enumerated()), id: \.offset) { _, d in
                 Text("\(d.digit)")
-                    .font(.system(size: 34, weight: .semibold).width(.expanded).monospacedDigit())
+                    .font(.system(size: 34, weight: .semibold).monospacedDigit())
                     .foregroundStyle(d.leading ? Theme.OnCluster.track : Theme.OnCluster.primary)
                     .contentTransition(.numericText(value: Double(d.digit)))
                     .frame(maxWidth: 46)

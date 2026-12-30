@@ -2,18 +2,47 @@ import SwiftData
 import SwiftUI
 
 struct MileageScreen: View {
+    /// Un relevé saisi ici, ou le compteur noté avec un plein. Le plein n'est pas recopié :
+    /// le modifier ou le supprimer met la liste à jour.
+    private enum Entry: Identifiable {
+        case reading(OdometerReading), fill(FillUp)
+
+        var id: String {
+            switch self {
+            case .reading(let r): "reading-" + r.uid
+            case .fill(let f): "fill-" + f.uid
+            }
+        }
+        var date: Date {
+            switch self {
+            case .reading(let r): r.date
+            case .fill(let f): f.date
+            }
+        }
+    }
+
     @Query(sort: \OdometerReading.date, order: .reverse) private var readings: [OdometerReading]
     @Query private var fills: [FillUp]
     @Query private var services: [ServiceEntry]
+    @Query private var trips: [WorkTrip]
+    @Query private var expenses: [Expense]
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.fiscalPower) private var power = 5
     @AppStorage(SettingsKey.isElectric) private var isElectric = false
     @State private var isAdding = false
     @State private var edited: OdometerReading?
+    @State private var request: FillRequest?
+
+    private var entries: [Entry] {
+        (readings.map(Entry.reading) + fills.filter { ($0.odometer ?? 0) > 0 }.map(Entry.fill)).sorted { $0.date > $1.date }
+    }
 
     var body: some View {
         let stats = MileageStats(fuel: fills.map(\.record), mileage: readings.map(\.record), maintenance: services.map(\.record))
         let now = Date.now
+        // Dès qu'un trajet pro est noté cette année, le barème ne compte plus que ceux-là.
+        let current = deductible(in: now, stats)
+        let previous = Calendar.current.date(byAdding: .year, value: -1, to: now).map { deductible(in: $0, stats) }
         TabScreen(title: "Kilométrage") {
             Button("Nouveau relevé", systemImage: "plus") { isAdding = true }.buttonStyle(.glassProminent).accessibilityIdentifier("add")
         } content: {
@@ -41,33 +70,63 @@ struct MileageScreen: View {
             }
 
             Section {
+                NavigationLink { WorkTripsScreen() } label: {
+                    LabeledContent {
+                        Text(current.trips == 0 ? "" : Fmt.trip(current.km)).font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                    } label: {
+                        Text("Trajets professionnels")
+                        Text(current.trips == 0 ? "Note-les pour un calcul juste" : "\(current.trips) trajet\(current.trips > 1 ? "s" : "") cette année")
+                    }
+                }
+                .accessibilityIdentifier("trips")
                 NavigationLink {
-                    AllowanceScreen(yearKm: stats.distance(in: .year, of: now))
+                    AllowanceScreen(years: [current] + (previous.map { [$0] } ?? []))
                 } label: {
                     LabeledContent {
-                        Text(Fmt.eurosShort(MileageAllowance.amount(power: power, km: stats.distance(in: .year, of: now), electric: isElectric)))
+                        Text(Fmt.eurosShort(MileageAllowance.amount(power: power, km: current.km, electric: isElectric) + current.fees))
                             .font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                     } label: {
                         Text("Barème kilométrique")
-                        Text("Frais réels, km de l'année")
+                        Text(current.trips == 0 ? "Frais réels, tous les km de l'année" : "Frais réels, trajets pro" + (current.fees > 0 ? " et péages" : ""))
                     }
                 }
             }
             .listRowBackground(Theme.card)
 
             Section("Relevés") {
-                if readings.isEmpty {
-                    EmptyRow(symbol: "gauge.with.needle", title: "Aucun relevé", message: "Les compteurs notés avec tes pleins et tes entretiens comptent déjà.")
+                let entries = entries
+                if entries.isEmpty {
+                    EmptyRow(symbol: "gauge.with.needle", title: "Aucun relevé", message: "Ajoute ton kilométrage avec +, ou note-le avec un plein.")
                 }
-                ForEach(readings) { r in
-                    EntryRow(symbol: "gauge.with.needle", title: Fmt.km(r.odometer), subtitle: r.note.nilIfEmpty ?? "Relevé manuel",
-                             value: Fmt.dayMonth(r.date), detail: String(Calendar.current.component(.year, from: r.date)))
-                        .entryActions { edited = r } delete: { context.delete(r) }
+                ForEach(entries) { entry in
+                    switch entry {
+                    case .reading(let r):
+                        row("gauge.with.needle", r.odometer, r.note.nilIfEmpty ?? "Relevé manuel", r.date)
+                            .entryActions { edited = r } delete: { context.delete(r) }
+                    case .fill(let f):
+                        // Pas de suppression ici : elle effacerait tout le plein.
+                        row("fuelpump.fill", f.odometer ?? 0, ["Plein", f.station.nilIfEmpty].compactMap { $0 }.joined(separator: " · "), f.date)
+                            .entryActions { request = .edit(f) }
+                    }
                 }
             }
         }
         .sheet(isPresented: $isAdding) { ReadingEditor(reading: nil, last: stats.current?.value) }
         .sheet(item: $edited) { ReadingEditor(reading: $0, last: nil) }
+        .sheet(item: $request) { FillEditor($0) }
+    }
+
+    private func deductible(in year: Date, _ stats: MileageStats) -> DeductibleYear {
+        func isInYear(_ d: Date) -> Bool { Calendar.current.isDate(d, equalTo: year, toGranularity: .year) }
+        let mine = trips.filter { isInYear($0.date) }
+        let fees = expenses.filter { $0.isWork && isInYear($0.date) }.reduce(0) { $0 + $1.amount }
+        return DeductibleYear(year: Calendar.current.component(.year, from: year), trips: mine.count,
+                              km: mine.isEmpty ? stats.distance(in: .year, of: year) : mine.reduce(0) { $0 + $1.distance }, fees: fees)
+    }
+
+    private func row(_ symbol: String, _ odometer: Double, _ subtitle: String, _ date: Date) -> EntryRow {
+        EntryRow(symbol: symbol, title: Fmt.km(odometer), subtitle: subtitle,
+                 value: Fmt.dayMonth(date), detail: String(Calendar.current.component(.year, from: date)))
     }
 }
 
@@ -108,8 +167,21 @@ private struct ReadingEditor: View {
     }
 }
 
+struct DeductibleYear: Hashable {
+    var year: Int
+    var trips: Int
+    /// Trajets professionnels, ou tous les kilomètres si aucun n'est noté.
+    var km: Double
+    /// Péages et parkings professionnels, déductibles en plus du barème.
+    var fees: Double
+}
+
 struct AllowanceScreen: View {
-    var yearKm: Double
+    /// L'année en cours puis la précédente, celle qu'on déclare au printemps.
+    var years: [DeductibleYear]
+    @State private var picked = 0
+    private var fees: Double { years[picked].fees }
+    private var isFromTrips: Bool { years[picked].trips > 0 }
     @AppStorage(SettingsKey.fiscalPower) private var power = 5
     @AppStorage(SettingsKey.isElectric) private var isElectric = false
     @State private var km = ""
@@ -119,19 +191,20 @@ struct AllowanceScreen: View {
         Form {
             ClusterSection {
                 VStack(spacing: 6) {
-                    Text(Fmt.euros(MileageAllowance.amount(power: power, km: distance, electric: isElectric)))
+                    Text(Fmt.euros(MileageAllowance.amount(power: power, km: distance, electric: isElectric) + fees))
                         .font(.figure(.largeTitle)).minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText())
-                    Text("pour \(Fmt.km(distance))").font(.footnote).foregroundStyle(Theme.OnCluster.secondary)
+                    Text("pour \(Fmt.trip(distance))" + (fees > 0 ? " + \(Fmt.euros(fees)) de péages et parkings" : "")).font(.footnote).foregroundStyle(Theme.OnCluster.secondary)
                 }
             }
             Section {
-                NumberField(title: "Distance", unit: "km", keyboard: .numberPad, text: $km)
+                Picker("Année des trajets", selection: $picked) { ForEach(years.indices, id: \.self) { Text(String(years[$0].year)).tag($0) } }
+                NumberField(title: "Distance", unit: "km", text: $km)
                 Picker("Puissance fiscale", selection: $power) {
                     ForEach(MileageAllowance.powers, id: \.self) { Text(MileageAllowance.label($0)).tag($0) }
                 }
                 Toggle("Véhicule électrique (+20 %)", isOn: $isElectric)
             } footer: {
-                Text("Barème \(String(MileageAllowance.year)) pour les revenus \(String(MileageAllowance.year - 1)). Seuls les trajets professionnels sont déductibles : ajuste la distance.")
+                Text("Barème \(String(MileageAllowance.year)) pour les revenus \(String(MileageAllowance.year - 1)). " + (isFromTrips ? "Calculé sur tes trajets professionnels notés." : "Seuls les trajets professionnels sont déductibles : note-les, ou ajuste la distance."))
             }
         }
         .scrollContentBackground(.hidden)
@@ -139,6 +212,6 @@ struct AllowanceScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Barème kilométrique")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if km.isEmpty { km = Fmt.input(yearKm, 0) } }
+        .onChange(of: picked, initial: true) { km = Fmt.input(years[picked].km, isFromTrips ? 1 : 0) }
     }
 }

@@ -49,6 +49,12 @@ enum DemoData {
         for (title, kind, days) in [("Carte grise", DocumentKind.registration, nil), ("Attestation d'assurance", .insurance, 98), ("Contrôle technique", .inspection, 21)] as [(String, DocumentKind, Int?)] {
             let d = VehicleDocument(); d.title = title; d.type = kind.rawValue; d.expiryDate = days.map { ago(-$0) }; context.insert(d)
         }
+        for (days, category, amount, work) in [(3, ExpenseCategory.toll, 12.40, true), (9, .parking, 4.50, true), (21, .wash, 11, false), (48, .fine, 35, false), (80, .toll, 23.10, false)] {
+            let e = Expense(); (e.date, e.category, e.amount, e.isWork) = (ago(days), category.rawValue, amount, work); context.insert(e)
+        }
+        for (days, purpose, place, km) in [(3, "Rendez-vous client", "Aix-en-Provence", 32.5), (17, "Formation", "Toulon", 66.0)] {
+            let t = WorkTrip(); (t.date, t.purpose, t.destination, t.km) = (ago(days), purpose, place, km); context.insert(t)
+        }
         try context.save()
     }
 }

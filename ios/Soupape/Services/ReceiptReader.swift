@@ -1,21 +1,29 @@
 import SwiftUI
-import Vision
 import VisionKit
 
-/// Lecture du ticket par Vision, entièrement sur l'appareil.
+/// Lecture du ticket, entièrement sur l'appareil. Plusieurs photos du même ticket se complètent.
 enum ReceiptReader {
-    static func read(_ image: UIImage) async throws -> Receipt {
-        guard let data = image.jpegData(compressionQuality: 0.95) else { return Receipt() }
-        var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        request.recognitionLanguages = [Locale.Language(identifier: "fr-FR")]
-        let fragments = try await request.perform(on: data).compactMap { o -> TextFragment? in
-            guard let text = o.topCandidates(1).first?.string else { return nil }
-            let box = o.boundingBox.cgRect
-            return TextFragment(text: text, x: box.minX, y: 1 - box.midY, height: box.height)
+    static func read(_ images: [UIImage]) async throws -> Receipt {
+        try await ReceiptOCR.read(images.compactMap { image in
+            image.cgImage.map { CIImage(cgImage: $0).oriented(CGImagePropertyOrientation(image.imageOrientation)) }
+                .map { $0.transformed(by: .init(translationX: -$0.extent.minX, y: -$0.extent.minY)) }
+        })
+    }
+}
+
+private extension CGImagePropertyOrientation {
+    init(_ o: UIImage.Orientation) {
+        self = switch o {
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .upMirrored: .upMirrored
+        case .downMirrored: .downMirrored
+        case .leftMirrored: .leftMirrored
+        case .rightMirrored: .rightMirrored
+        @unknown default: .up
         }
-        return ReceiptParser.parse(ReceiptParser.rows(fragments))
     }
 }
 

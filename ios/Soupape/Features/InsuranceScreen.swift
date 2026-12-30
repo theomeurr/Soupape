@@ -4,7 +4,9 @@ import SwiftUI
 struct InsuranceScreen: View {
     @Query(sort: \InsurancePayment.date, order: .reverse) private var payments: [InsurancePayment]
     @Environment(\.modelContext) private var context
+    @Query private var plans: [InsurancePlan]
     @State private var isAdding = false
+    @State private var configuresAuto = false
     @State private var edited: InsurancePayment?
 
     var body: some View {
@@ -25,7 +27,7 @@ struct InsuranceScreen: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(latest.map { Fmt.euros($0.monthlyCost) } ?? "–")
-                                .font(.system(size: 42, weight: .semibold).width(.expanded).monospacedDigit()).contentTransition(.numericText())
+                                .font(.system(size: 42, weight: .semibold).monospacedDigit()).contentTransition(.numericText())
                             Text("par mois").foregroundStyle(Theme.OnCluster.secondary)
                         }
                         .lineLimit(1).minimumScaleFactor(0.6)
@@ -38,6 +40,13 @@ struct InsuranceScreen: View {
                     ])
                 }
             }
+
+            Section {
+                Button { configuresAuto = true } label: { AutoInsuranceRow(schedule: plans.first?.schedule) }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("autoInsurance")
+            }
+            .listRowBackground(Theme.card)
 
             if payments.count >= 2 {
                 Section {
@@ -55,7 +64,7 @@ struct InsuranceScreen: View {
                         EntryRow(symbol: "shield.lefthalf.filled", title: p.insurer.nilIfEmpty ?? "Cotisation",
                                  subtitle: [Fmt.dayMonth(p.date), p.formula, (p.attachments?.isEmpty ?? true) ? nil : "contrat joint"].compactMap { $0 }.joined(separator: " · "),
                                  value: Fmt.euros(p.amount), detail: PaymentPeriod.label(p.periodMonths))
-                            .entryActions { edited = p } delete: { context.delete(p) }
+                            .entryActions { edited = p } delete: { AutoInsurance.delete(p, in: context) }
                     }
                 } header: {
                     HStack {
@@ -67,6 +76,7 @@ struct InsuranceScreen: View {
             }
         }
         .sheet(isPresented: $isAdding) { PaymentEditor(payment: nil, previous: latest, renewal: renewal) }
+        .sheet(isPresented: $configuresAuto) { AutoInsuranceEditor(plan: plans.first, latest: latest) }
         .sheet(item: $edited) { PaymentEditor(payment: $0, previous: nil, renewal: nil) }
     }
 
@@ -113,7 +123,7 @@ private struct PaymentEditor: View {
         self.payment = payment
         let model = payment ?? previous
         _date = State(initialValue: payment?.date ?? .now)
-        _amount = State(initialValue: Fmt.input(model?.amount, 2))
+        _amount = State(initialValue: Fmt.fixed(model?.amount))
         _insurer = State(initialValue: model?.insurer ?? "")
         _formula = State(initialValue: model?.formula ?? "")
         _period = State(initialValue: model?.periodMonths ?? 1)
@@ -124,9 +134,9 @@ private struct PaymentEditor: View {
 
     var body: some View {
         EditorSheet(title: payment == nil ? "Nouvelle cotisation" : "Cotisation", canSave: (Fmt.parse(amount) ?? 0) > 0, save: save,
-                    delete: payment.map { p in { context.delete(p) } }) {
+                    delete: payment.map { p in { AutoInsurance.delete(p, in: context) } }) {
             Section {
-                NumberField(title: "Montant", unit: "€", prompt: "0", text: $amount)
+                NumberField(title: "Montant", unit: "€", prompt: "0,00", entry: .hundredths, text: $amount)
                 Picker("Périodicité", selection: $period) {
                     ForEach(PaymentPeriod.options.contains(period) ? PaymentPeriod.options : PaymentPeriod.options + [period], id: \.self) { Text(PaymentPeriod.label($0)).tag($0) }
                 }

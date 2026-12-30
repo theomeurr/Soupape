@@ -70,9 +70,9 @@ private extension UIColor {
 }
 
 extension Font {
-    /// Chiffres larges, façon compteur.
+    /// Chiffres à chasse fixe, largeur normale.
     static func figure(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
-        .system(style, weight: weight).width(.expanded).monospacedDigit()
+        .system(style, weight: weight).monospacedDigit()
     }
 }
 

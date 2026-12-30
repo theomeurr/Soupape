@@ -10,6 +10,9 @@ App native SwiftUI, iOS 26 minimum (c'est la version qui apporte Liquid Glass). 
 3. Branche l'iPhone, sélectionne-le en haut de la fenêtre et lance avec **⌘R**.
    La première fois, active le mode développeur : Réglages › Confidentialité et sécurité › Mode développeur.
 
+L'app copie ses données dans iCloud : il faut un compte développeur payant et le conteneur `iCloud.com.theomeurr.soupape` (ou le tien, à changer dans `Soupape.entitlements` et `CloudSync.swift`).
+Avant une sortie sur TestFlight, déploie le schéma en production depuis la CloudKit Console.
+
 Pour TestFlight ou l'App Store : **Product › Archive**, puis **Distribute App**.
 
 ## Récupérer les données de la version web
